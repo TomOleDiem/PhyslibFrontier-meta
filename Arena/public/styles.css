@@ -578,8 +578,6 @@ details[open] > .site-disclosure > .site-chevron { transform: rotate(90deg); }
 /* The sort label keeps the width of its longest choice, so choosing another does not shift the filter tabs. */
 .ticket-order summary { min-width: 3.625rem; justify-content: flex-end; }
 
-.goal-folders { margin: 0 0 1rem; padding: 0; border: 0; }
-.goal-folders[hidden] { display: none; }
 
 /* Ticket rows: the remaining rules of physlib-arena.com that this page lacked. */
 .goal-vote { gap: 0; }

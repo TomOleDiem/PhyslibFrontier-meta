@@ -136,27 +136,6 @@ function goalRow({ kind, item, title, href, more, credit, summary, tags, status,
       }
     });
   }
-  // A maintainer files the entry under Physlib folders, with the chips of the proposal dialog.
-  if (state.user?.maintainer) {
-    const filing = node.querySelector(".goal-folders");
-    filing.hidden = false;
-    const filed = new Set(votes.folders?.[item] || []);
-    for (const input of document.querySelectorAll('#submit-form input[name="folder"]')) {
-      const chip = element("button", input.value, "filter-chip");
-      chip.type = "button";
-      chip.setAttribute("aria-pressed", String(filed.has(input.value)));
-      chip.addEventListener("click", async () => {
-        filed.has(input.value) ? filed.delete(input.value) : filed.add(input.value);
-        try {
-          await api("/api/folders", { item, folders: [...filed] });
-          await showGoals(goalOrder.only);
-        } catch (error) {
-          notice(error.message);
-        }
-      });
-      filing.querySelector(".site-filter-row").append(chip);
-    }
-  }
   // The title opens the entry in place: all of its text, and a way on to the rest.
   const details = node.querySelector(".goal-details");
   const more_ = node.querySelector(".goal-more");
