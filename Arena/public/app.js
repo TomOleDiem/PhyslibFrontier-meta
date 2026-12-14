@@ -246,7 +246,8 @@ function goalRow({ kind, item, title, href, more, credit, summary, tags, status,
     onward.hidden = false;
   }
   const text = node.querySelector(".goal-summary");
-  text.textContent = summary || "";
+  // A ticket shows the opening paragraph; an entry with its own page keeps the rest there.
+  text.textContent = href ? (summary || "").split(/\n\s*\n/)[0] : summary || "";
   text.hidden = !summary;
   if (reference) {
     const line = element("p", undefined, "goal-reference");
