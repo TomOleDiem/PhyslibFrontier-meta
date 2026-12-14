@@ -664,3 +664,61 @@ details[open] > .site-disclosure > .site-chevron { transform: rotate(90deg); }
 .comment-actions { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 10px; }
 .direction-delete { flex-shrink: 0; padding-inline: 4px; color: var(--muted); }
 .discussion-heading a[hidden] { display: none; }
+/* A ticket's own page, with the rules of physlib-arena.com's ticket page. */
+[data-view="goal"] { width: 100%; margin-inline: auto; overflow-wrap: anywhere; }
+[data-view="goal"] h1 { font-size: clamp(2rem, 4vw, 2.75rem); font-weight: 600; line-height: 1.14; letter-spacing: -.04em; }
+[data-view="goal"] h2 { font-size: 1.125rem; font-weight: 600; letter-spacing: -.012em; }
+.prompt-tools { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 10px; }
+.ticket-sidebar a { cursor: pointer; }
+.draft-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem .75rem; }
+.prompt-body p { color: var(--foreground); white-space: pre-wrap; }
+.prompt-body p + p { margin-top: 6px; }
+.ticket-actions { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; font-size: .875rem; }
+.ticket-layout { display: grid; grid-template: "nav document status" auto / minmax(7.5rem, 1fr) minmax(0, 76ch) minmax(9rem, 1fr); gap: clamp(1rem, 2.5vw, 2.5rem); align-items: start; }
+.ticket-layout > article { grid-area: document; min-width: 0; }
+.ticket-sidebar, .ticket-status { position: sticky; top: 5rem; }
+.ticket-sidebar.page-editorial-sidebar { grid-area: nav; display: block; padding: 0; }
+.ticket-sidebar nav { position: static; max-height: calc(100vh - 6rem); padding: 0; }
+.ticket-status { grid-area: status; }
+.ticket-layout .draft-heading:has(> h1) { margin-bottom: 1rem; }
+.ticket-actions .ticket-history-link {
+  color: var(--muted);
+  opacity: .6;
+  font: inherit;
+  text-decoration: none;
+}
+.ticket-heading { display: grid; justify-items: start; gap: .5rem; }
+.ticket-byline { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem .875rem; max-width: 100%; color: var(--muted); font-size: .75rem; }
+.ticket-byline :is(.ticket-opener, .ticket-input) { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; min-width: 0; }
+.ticket-stages { display: grid; margin: 0; padding: 0; list-style: none; }
+.ticket-stages li { position: relative; display: flex; align-items: center; gap: .625rem; min-height: 2rem; color: var(--muted); font-size: .75rem; }
+.ticket-stages li::before { content: ""; z-index: 1; box-sizing: border-box; width: .7rem; height: .7rem; flex: none; border: 2px solid var(--muted); border-radius: 50%; background: var(--background); }
+.ticket-stages li + li::after { content: ""; position: absolute; bottom: 50%; left: .35rem; width: 1px; height: 100%; background: var(--border); }
+.ticket-stages :is(.stage-passed, [aria-current="step"])::before { border-color: var(--accent); background: var(--accent); }
+.ticket-stages :is(.stage-passed, [aria-current="step"])::after { background: var(--accent); }
+.ticket-stages [aria-current="step"] { color: var(--accent); font-weight: 600; }
+.ticket-stages [aria-current="step"]::before { outline: 1px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 47.99rem) {
+  .ticket-layout { grid-template-areas: "nav status" "document document"; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ticket-sidebar, .ticket-status { position: static; }
+  .ticket-status { justify-self: end; }
+}
+.ticket-page .goal-details { margin-top: 1.5rem; }
+.ticket-page .goal-details p { font-size: .9375rem; line-height: 1.65; }
+.ticket-page .directions { margin-top: 0; padding-top: 0; border: 0; }
+.ticket-page .directions h2 { margin-bottom: .5rem; }
+.ticket-layout :is(h1, h2, h3, h4, h5)[tabindex="-1"]:focus, .ticket-progress:focus { outline: none; }
+.goal-roadmap .draft-heading { margin-bottom: 1rem; }
+.reader-prompt { background: var(--surface-secondary); border: 1px solid var(--border); padding: clamp(.875rem, 2vw, 1.25rem); }
+.reader-prompt .draft-heading { margin-bottom: .5rem; }
+.reader-prompt .prompt-body p { font-size: .9375rem; line-height: 1.65; }
+.reader-roadmap { margin-top: 1.25rem; }
+.goal-roadmap > :is(.ticket-results, .goal-details) {
+  margin-top: clamp(2rem, 4vw, 3rem);
+}
+@media (min-width: 48rem) {
+  :is(.roadmap-prose, .reader-prompt .prompt-body) :is(p, li) { text-align: justify; hyphens: auto; }
+}
+.goal-details .draft-empty, .roadmap-dependencies { color: var(--muted); }
+.ticket-actions .ticket-history-link:is(:hover, :focus-visible) { opacity: 1; }
+mjx-container[display="true"] { max-width: 100%; overflow-x: auto; overflow-y: hidden; white-space: normal; }

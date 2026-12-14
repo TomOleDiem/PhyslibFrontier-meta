@@ -2,7 +2,12 @@
 // submit a question, a direction or a paper, and the maintainers' holding area.
 // User text is only ever set with textContent, never as HTML.
 
+import { observeTicketMath } from "./ticket-math.js";
+
 const $ = (selector) => document.querySelector(selector);
+
+// LaTeX between dollar signs in ticket text is typeset, as on physlib-arena.com.
+observeTicketMath(document.querySelector("main"));
 let state = { user: null, submissions_open: false, sign_in: false };
 
 async function api(path, body) {
@@ -340,7 +345,7 @@ async function showGoals(only) {
       return { item: `goal/${goal.id}`, title: goal.title, href: `#goal/${goal.id}`, summary: chosen.summary, reference: chosen.reference, credit,
                tags: [...chosen.tags, ...(evidence.length ? evidence : ["no evidence yet"])],
                status: "Merged", statusKey: "merged", activity: creditFacts(credit),
-               more: { heading: "Evidence", label: "View the goal and its evidence",
+               more: { heading: "Evidence", label: "View Prompt and Evidence",
                        text: evidence.length ? `Evidence so far: ${evidence.join(", ")}` : "No evidence yet" } };
     }),
     direction: directions.directions.map((direction) => {
@@ -358,7 +363,7 @@ async function showGoals(only) {
       // Everything listed here is in PhyslibFrontier: the change that added it was merged.
       status: "Merged", statusKey: "merged",
       activity: [paperByline(paper)],
-      more: { heading: "Results", label: "View the paper and its results",
+      more: { heading: "Results", label: "View Paper and Results",
               text: paper.links ? relationCounts(paper.relations) : "no results linked yet" },
     })),
   };
@@ -379,11 +384,18 @@ async function showGoals(only) {
 }
 
 async function showGoal(id) {
-  const goal = await api(`/api/goals/${encodeURIComponent(id)}`);
+  const [goal, votes] = await Promise.all([api(`/api/goals/${encodeURIComponent(id)}`), api("/api/votes")]);
   const { body, credit } = parts(goal.text);
+  const { summary, reference } = facets(body);
   $("#goal-title").textContent = goal.title;
   $("#goal-credit").textContent = credit;
-  $("#goal-text").textContent = body;
+  // A new element each time, so its LaTeX is typeset when it goes into the page.
+  const text = element("p", summary);
+  text.id = "goal-text";
+  $("#goal-text").replaceWith(text);
+  const source = $("#goal-reference");
+  source.hidden = !reference;
+  if (reference) source.replaceChildren(link(`${reference} ↗`, reference));
   $("#goal-source").href = goal.url;
   const evidence = $("#goal-evidence");
   const files = Object.entries(goal.files);
@@ -393,7 +405,14 @@ async function showGoal(id) {
     block.append(element("summary", name), element("pre", text, name.endsWith(".lean") ? "code" : "prose"));
     return block;
   }));
-  if (!files.length) evidence.append(element("p", "No evidence yet: no writer has added any.", "muted"));
+  if (!files.length) evidence.append(element("p", "No evidence yet: no writer has added any.", "draft-empty"));
+  // The discussion is the one an open ticket shows on Goals, with its own heading here.
+  const row = goalRow({ kind: "goals", item: `goal/${goal.id}`, title: goal.title, tags: [] }, votes);
+  row.querySelector(".goal-title").click();
+  const details = row.querySelector(".goal-details");
+  const heading = element("h2", "Discussion");
+  details.querySelector(".discussion-heading").replaceChildren(heading);
+  $("#goal-discussion").replaceChildren(details);
 }
 
 const RELATION_CLASS = {
@@ -948,4 +967,12 @@ $("#ticket-sort-direction").addEventListener("click", (event) => {
   goalOrder.direction *= -1;
   event.currentTarget.querySelector("svg").dataset.direction = goalOrder.direction === 1 ? "down" : "up";
   showGoals(goalOrder.only).catch((error) => notice(error.message));
+});
+
+// On a ticket's page, "On this page" scrolls to a section; the address stays the ticket's.
+document.addEventListener("click", (event) => {
+  const jump = event.target.closest("[data-ticket-section]");
+  if (!jump) return;
+  event.preventDefault();
+  document.getElementById(jump.dataset.ticketSection)?.scrollIntoView({ behavior: "smooth", block: "start" });
 });
