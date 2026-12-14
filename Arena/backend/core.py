@@ -150,6 +150,10 @@ class Core:
                               evidence))
         return items
 
+    def goal_discussion(self, goal_id: str) -> str | None:
+        """A goal's Discussion.md: the comments maintainers sent from the Arena for the agents to read."""
+        return _read(self.checkout / "Goals" / goal_id / "Discussion.md")
+
     def directions(self) -> list[Item]:
         self.refresh()
         items = []

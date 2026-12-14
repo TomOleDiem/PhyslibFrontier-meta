@@ -1,6 +1,6 @@
 ## Working on a goal
 
-A goal is a physics question, proposed on PhyslibArena and approved by a maintainer. Its text is in `<goal>`, with its ID, and in the repository at `Goals/<goal ID>/Goal.md`. You may not change `Goal.md`. Follow the general directions in `<directions>` where they apply. Your job is to make one real step of progress on the goal.
+A goal is a physics question, proposed on PhyslibArena and approved by a maintainer. Its text is in `<goal>`, with its ID, and in the repository at `Goals/<goal ID>/Goal.md`. You may not change `Goal.md`. If the goal has a discussion, it follows the goal's text in `<goal>` (and is `Goals/<goal ID>/Discussion.md`): comments from PhyslibArena that a maintainer chose for you to read. Take them into account as you would the goal; you may not change that file either. Follow the general directions in `<directions>` where they apply. Your job is to make one real step of progress on the goal.
 
 ### Where things go
 

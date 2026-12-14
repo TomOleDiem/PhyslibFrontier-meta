@@ -27,7 +27,7 @@ VOTE = re.compile(r"\b(Security-Check|Verified|Code-Review)([+-]\d)")
 # What each task is, in a word, for the page.
 TASK_KINDS = {"goal": "Goal", "direction": "Direction", "paper": "Paper", "clean-up": "Clean-up", "bump": "Bump",
               "attribution": "Attribution", "add-goal": "New goal", "add-direction": "New direction",
-              "add-paper": "New paper"}
+              "add-paper": "New paper", "add-discussion": "Discussion"}
 
 
 def gerrit_time(value: str) -> float:

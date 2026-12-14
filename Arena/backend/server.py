@@ -51,6 +51,10 @@ STATIC_FILES = {
 LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
 
 
+# A goal's Discussion.md stays under the size the reviewers accept from the Arena.
+DISCUSSION_LIMIT = 20_000
+
+
 def item_file(kind: str, item_id: str) -> str:
     return f"Goals/{item_id}/Goal.md" if kind == "question" else f"Directions/{item_id}.md"
 
@@ -257,6 +261,10 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
                     if not isinstance(item, str) or item not in self.votable():
                         raise ValueError("No such entry.")
                     return self.json(HTTPStatus.OK, {"item": item, "folders": votes.set_folders(item, payload.get("folders"))})
+                if path == "/api/comments/send":
+                    if user.login not in maintainers:
+                        return self.json(HTTPStatus.FORBIDDEN, {"error": "Only maintainers can send a comment to the agents."})
+                    return self.json(HTTPStatus.OK, {"comment": self.send_comment(user.login, payload.get("id"))})
                 if path == "/api/comments/delete":
                     votes.delete_comment(payload.get("id"), user.login, user.login in maintainers)
                     return self.json(HTTPStatus.OK, {"deleted": payload.get("id")})
@@ -277,6 +285,38 @@ def make_handler(*, frontend: Path, submissions: Submissions, votes: Votes, core
             return ({f"goal/{goal.id}" for goal in core.goals()}
                     | {f"direction/{direction.id}" for direction in core.directions()}
                     | {f"paper/{paper['id']}" for paper in core.papers()})
+
+        def send_comment(self, maintainer: str, comment_id: object) -> dict:
+            """Open a change adding a comment to its goal's Discussion.md, which the writers and reviewers read.
+
+            The agents only read the repository, so a comment reaches them the way a goal does:
+            a maintainer chooses it here, and it goes through the Core as a change."""
+            comment = votes.comment_by_id(comment_id)
+            kind, _, goal_id = comment["item"].partition("/")
+            if kind != "goal":
+                raise ValueError("Only comments on a goal can be sent to the agents.")
+            if comment["sent"]:
+                raise ValueError("This comment has already been sent to the agents.")
+            core.refresh(force=True)
+            goal = next((g for g in core.goals() if g.id == goal_id), None)
+            if goal is None:
+                raise ValueError("No such goal.")
+            day = datetime.fromtimestamp(comment["created_at"], timezone.utc).strftime("%Y-%m-%d")
+            before = core.goal_discussion(goal_id) or (
+                f"# Discussion: {goal.title}\n\nComments on this goal from PhyslibArena that a maintainer chose "
+                f"for the writers and reviewers to read with it.\n")
+            content = (f"{before.rstrip()}\n\n---\n\n{comment['text']}\n\n"
+                       f"Comment by [@{comment['author']}](https://github.com/{comment['author']}) on PhyslibArena, {day}. "
+                       f"Sent by [@{maintainer}](https://github.com/{maintainer}).\n")
+            if len(content) > DISCUSSION_LIMIT:
+                raise ValueError("This goal's discussion file is full.")
+            footer = (f"Comment by @{comment['author']} on PhyslibArena, sent by @{maintainer}.\n\n"
+                      f"Task: add-discussion\nGoal: {goal_id}\n"
+                      f"Arena-Comment: {comment['id']}\nApproved-by: {maintainer}")
+            change_url = core.open_change(f"Goals/{goal_id}/Discussion.md", content,
+                                          f"Add to the discussion of goal: {goal.title}"[:120], footer)
+            votes.mark_sent(comment["id"], maintainer, change_url)
+            return {**comment, "sent": change_url}
 
         def submit_paper(self, author: str, payload: dict):
             paper = arxiv.normalize(payload.get("arxiv"))

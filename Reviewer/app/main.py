@@ -383,7 +383,12 @@ class Reviewer:
             text = None
         if text is None:
             return f"The commit names goal `{goal}`, but `Goals/{goal}/Goal.md` doesn't exist on the target branch."
-        return text
+        # Comments on the goal that a maintainer sent from PhyslibArena are read with it.
+        try:
+            discussion = self.repo.file(self.repo.base(rev), f"Goals/{goal}/Discussion.md")
+        except DependencyError:
+            discussion = None
+        return f"{text.rstrip()}\n\n{discussion.strip()}\n" if discussion else text
 
     def _direction_text(self, rev: str, commit_message: str) -> str | None:
         """The direction a change names, read from the target branch where the change starts."""

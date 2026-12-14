@@ -37,7 +37,8 @@ direction and paper tasks also get the one they work on. For a paper, the
 writer downloads its PDF from arxiv.org (the version in _defaults.json) and
 gives it to the agent. From PhyslibArena the writer reads one thing, the vote
 totals, and uses them only to choose: an entry with more upvotes is chosen
-more often. The agent is never shown votes or comments.
+more often. The agent is never shown votes, and sees a comment only once a
+maintainer has sent it to the goal's Discussion.md in the repository.
 """
 
 from __future__ import annotations
@@ -475,6 +476,10 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
         if goal_id not in found:
             raise SystemExit(f"There is no goal `{goal_id}` (no Goals/{goal_id}/Goal.md). See ./Writer/write goals.")
         goal = (goal_id, workspace.committed_file(main_rev, f"Goals/{goal_id}/Goal.md"))
+        # Comments on the goal that a maintainer sent from PhyslibArena, through the Core like the goal itself.
+        discussion = workspace.committed_file(main_rev, f"Goals/{goal_id}/Discussion.md")
+        if discussion:
+            goal = (goal_id, f"{goal[1].rstrip()}\n\n{discussion.strip()}\n")
         log(f"Working on goal `{goal_id}`: {found[goal_id][0]}")
     elif works_on == "direction":
         direction_id = args.direction or choose(list(directions), "direction", "direction", votes)

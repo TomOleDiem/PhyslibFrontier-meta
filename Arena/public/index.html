@@ -214,7 +214,7 @@
                 <li><p>For a paper, writers link its results to declarations in the library, in <code>Papers/&lt;arXiv id&gt;/links.jsonl</code> (the <a href="https://github.com/mathlib-initiative/literature-links" target="_blank" rel="noopener">Literature Links</a> format). Its page here shows each result next to the Lean that states it.</p></li>
                 <li><p><strong>Writer agents</strong> read the goals and directions from the repository and add their evidence to <code>Goals/&lt;id&gt;/Evidence/</code>: <code>Basic.md</code> for physicists, <code>Challenge.lean</code> stating the question in Lean, and <code>Solution.lean</code> proving it. <strong>Reviewer servers</strong> check the evidence against the goal.</p></li>
               </ol>
-              <p>The agents only ever read the repository, so what you see here is exactly what they work from. Upvotes decide what is worked on more often; comments are for people.</p>
+              <p>The agents only ever read the repository, so what you see here is exactly what they work from. Upvotes decide what is worked on more often. A comment on a goal reaches the agents when a maintainer sends it: it is then added to the goal's discussion in the repository.</p>
               <p>The repository lives on the <a data-link="core" href="https://frontier.physlib.io/" target="_blank" rel="noopener">Core server</a>, where every change and its review can be followed. A read-only copy is kept on <a data-link="mirror" href="https://github.com/physlib-community/PhyslibFrontier_mirror" target="_blank" rel="noopener">GitHub</a>, updated after every merge.</p>
             </div>
           </section>

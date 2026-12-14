@@ -665,3 +665,6 @@ details[open] > .site-disclosure > .site-chevron { transform: rotate(90deg); }
 .goal-byline { color: var(--muted); font: 400 .75rem/1.45 var(--font-sans); letter-spacing: 0; white-space: nowrap; }
 .goal-footer { flex-wrap: nowrap; }
 .goal-activity { flex: none; flex-wrap: nowrap; }
+/* A goal's comment that a maintainer sent, or can send, to the agents. */
+.comment-send, .comment-sent { margin-left: .75rem; color: var(--muted); font-size: .75rem; }
+.comment-send:is(:hover, :focus-visible), .comment-sent:is(:hover, :focus-visible) { color: var(--interaction-blue, var(--accent)); }

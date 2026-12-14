@@ -33,6 +33,14 @@ CREATE TABLE IF NOT EXISTS comments (
 );
 CREATE INDEX IF NOT EXISTS comments_item ON comments (item, created_at);
 
+-- Comments a maintainer sent to the agents: the change on the Core that adds each to its goal's Discussion.md.
+CREATE TABLE IF NOT EXISTS sent_comments (
+    comment TEXT PRIMARY KEY,
+    maintainer TEXT NOT NULL,
+    change_url TEXT NOT NULL,
+    created_at REAL NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS folders (
     item TEXT NOT NULL,
     folder TEXT NOT NULL,
@@ -85,13 +93,27 @@ class Votes:
         row = {"id": secrets.token_hex(8), "item": item, "author": author, "text": text, "created_at": self.clock()}
         with closing(self._connect()) as conn, conn:
             conn.execute("INSERT INTO comments VALUES (:id, :item, :author, :text, :created_at)", row)
-        return row
+        return {**row, "sent": None}
 
     def comments(self, item: str) -> list[dict]:
+        """An entry's comments, each with the change that sent it to the agents, if a maintainer did."""
         with closing(self._connect()) as conn:
-            rows = conn.execute("SELECT id, item, author, text, created_at FROM comments WHERE item = ? "
-                                "ORDER BY created_at", (item,))
-            return [dict(zip(("id", "item", "author", "text", "created_at"), row)) for row in rows]
+            rows = conn.execute("SELECT c.id, c.item, c.author, c.text, c.created_at, s.change_url FROM comments c "
+                                "LEFT JOIN sent_comments s ON s.comment = c.id WHERE c.item = ? "
+                                "ORDER BY c.created_at", (item,))
+            return [dict(zip(("id", "item", "author", "text", "created_at", "sent"), row)) for row in rows]
+
+    def comment_by_id(self, comment_id: object) -> dict:
+        with closing(self._connect()) as conn:
+            row = conn.execute("SELECT c.id, c.item, c.author, c.text, c.created_at, s.change_url FROM comments c "
+                               "LEFT JOIN sent_comments s ON s.comment = c.id WHERE c.id = ?", (comment_id,)).fetchone()
+        if row is None:
+            raise ValueError("No such comment.")
+        return dict(zip(("id", "item", "author", "text", "created_at", "sent"), row))
+
+    def mark_sent(self, comment_id: str, maintainer: str, change_url: str) -> None:
+        with closing(self._connect()) as conn, conn:
+            conn.execute("INSERT INTO sent_comments VALUES (?, ?, ?, ?)", (comment_id, maintainer, change_url, self.clock()))
 
     def folders(self) -> dict[str, list[str]]:
         """The Physlib folders each entry is filed under."""

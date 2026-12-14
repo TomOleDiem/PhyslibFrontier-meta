@@ -60,6 +60,12 @@ description = "Adds ./Goals/<id>/Goal.md: a physics question a maintainer approv
 permissions = ["./Goals/<specific-goal>/Goal.md"]
 made_by = "arena"
 
+[writer-task.add-discussion]
+name = "Add a comment a maintainer sent from PhyslibArena to a goal's discussion"
+description = "Adds to ./Goals/<id>/Discussion.md: a comment on the goal that a maintainer on PhyslibArena chose for the writers and reviewers to read with the goal."
+permissions = ["./Goals/<specific-goal>/Discussion.md"]
+made_by = "arena"
+
 [writer-task.add-paper]
 name = "Add a paper approved on PhyslibArena"
 description = "Adds ./Papers/<arXiv id>/_defaults.json: the details of an arXiv paper a maintainer approved on PhyslibArena, shared by every link to it."

@@ -191,6 +191,32 @@ function goalRow({ kind, item, title, href, more, credit, summary, tags, status,
       });
       row.append(remove);
     }
+    // A maintainer can send a goal's comment to the agents: a change on the Core adds it to the goal's discussion.
+    const sent = (url) => {
+      const mark = link("sent to the agents ↗", url);
+      mark.className = "comment-sent";
+      mark.target = "_blank";
+      mark.rel = "noopener";
+      return mark;
+    };
+    if (comment.sent) {
+      byline.append(sent(comment.sent));
+    } else if (state.user && state.user.maintainer && item.startsWith("goal/")) {
+      const send = element("button", "send to the agents", "text-button comment-send");
+      send.type = "button";
+      send.title = "Add this comment to the goal's discussion, which the writers and reviewers read";
+      send.addEventListener("click", async () => {
+        send.disabled = true;
+        try {
+          const data = await api("/api/comments/send", { id: comment.id });
+          send.replaceWith(sent(data.comment.sent));
+        } catch (error) {
+          send.disabled = false;
+          notice(error.message);
+        }
+      });
+      byline.append(send);
+    }
     body.append(byline, element("p", comment.text, "direction-text"));
     row.prepend(body);
     return row;
