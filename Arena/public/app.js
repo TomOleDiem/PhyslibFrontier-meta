@@ -138,7 +138,6 @@ function goalRow({ kind, item, title, href, more, credit, summary, tags, status,
   }
   // The title opens the entry in place: all of its text, and a way on to the rest.
   const details = node.querySelector(".goal-details");
-  const more_ = node.querySelector(".goal-more");
   const comments = node.querySelector(".direction-list");
   const compose = node.querySelector(".direction-compose");
   const count = element("span", "");
@@ -154,10 +153,10 @@ function goalRow({ kind, item, title, href, more, credit, summary, tags, status,
     const when = element("span", undefined, "comment-time-reaction");
     when.append(element("time", date(comment.created_at)));
     byline.append(author, when);
+    const actions = element("div", undefined, "comment-actions");
     if (state.user && (state.user.login === comment.author || state.user.maintainer)) {
-      const remove = element("button", "✕", "text-button direction-delete");
-      remove.setAttribute("aria-label", "Remove comment");
-      remove.title = "Remove comment";
+      const remove = element("button", "Delete", "text-button direction-delete");
+      remove.setAttribute("aria-label", "Delete comment");
       remove.type = "button";
       remove.addEventListener("click", async () => {
         try {
@@ -168,20 +167,20 @@ function goalRow({ kind, item, title, href, more, credit, summary, tags, status,
           notice(error.message);
         }
       });
-      row.append(remove);
+      actions.append(remove);
     }
     // A maintainer can send a goal's comment to the agents: a change on the Core adds it to the goal's discussion.
     const sent = (url) => {
-      const mark = link("sent to the agents ↗", url);
+      const mark = link("Sent to agents ↗", url);
       mark.className = "comment-sent";
       mark.target = "_blank";
       mark.rel = "noopener";
       return mark;
     };
     if (comment.sent) {
-      byline.append(sent(comment.sent));
+      actions.prepend(sent(comment.sent));
     } else if (state.user && state.user.maintainer && item.startsWith("goal/")) {
-      const send = element("button", "send to the agents", "text-button comment-send");
+      const send = element("button", "Send to agents", "text-button comment-send");
       send.type = "button";
       send.title = "Add this comment to the goal's discussion, which the writers and reviewers read";
       send.addEventListener("click", async () => {
@@ -194,9 +193,10 @@ function goalRow({ kind, item, title, href, more, credit, summary, tags, status,
           notice(error.message);
         }
       });
-      byline.append(send);
+      actions.prepend(send);
     }
     body.append(byline, element("p", comment.text, "direction-text"));
+    if (actions.childElementCount) body.append(actions);
     row.prepend(body);
     return row;
   };
@@ -234,13 +234,12 @@ function goalRow({ kind, item, title, href, more, credit, summary, tags, status,
   });
   // Who proposed it and when sit beside the title, so the chips below keep to one line.
   node.querySelector("h3").append(toggle, ...activity.map((fact) => element("span", fact, "goal-byline")));
-  if (more) {
-    const heading = element("header", undefined, "discussion-heading");
-    heading.append(element("h4", more.heading), link(`${more.label} →`, href || more.href));
-    more_.append(heading);
-    if (more.text) more_.append(element("p", more.text));
+  const onward = node.querySelector(".discussion-heading a");
+  if (more && (href || more.href)) {
+    onward.textContent = `${more.label} →`;
+    onward.href = href || more.href;
+    onward.hidden = false;
   }
-  if (credit) more_.append(element("p", credit, "goal-credit"));
   const text = node.querySelector(".goal-summary");
   text.textContent = summary || "";
   text.hidden = !summary;
