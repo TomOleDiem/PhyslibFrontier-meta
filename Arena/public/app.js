@@ -397,15 +397,21 @@ async function showGoal(id) {
   source.hidden = !reference;
   if (reference) source.replaceChildren(link(`${reference} ↗`, reference));
   $("#goal-source").href = goal.url;
-  const evidence = $("#goal-evidence");
-  const files = Object.entries(goal.files);
-  evidence.replaceChildren(...files.map(([name, text]) => {
-    const block = element("details", undefined, "file");
-    block.open = name === "Basic.md";
-    block.append(element("summary", name), element("pre", text, name.endsWith(".lean") ? "code" : "prose"));
-    return block;
+  // Where the writers have got to, from the goal's evidence files: its statement in Lean, then its proof.
+  const reached = [true, goal.evidence["Challenge.lean"], goal.evidence["Solution.lean"]];
+  const last = reached.lastIndexOf(true);
+  $("#goal-stages").replaceChildren(...["approved", "stated in Lean", "proved"].map((label, index) => {
+    const stage = element("li", label);
+    if (index === last) stage.setAttribute("aria-current", "step");
+    else if (reached[index]) stage.className = "stage-passed";
+    return stage;
   }));
-  if (!files.length) evidence.append(element("p", "No evidence yet: no writer has added any.", "draft-empty"));
+  // The writers' account for physicists, with its status and next steps, once there is one.
+  const account = $("#goal-evidence-link");
+  account.hidden = !goal.evidence["Basic.md"];
+  if (goal.evidence["Basic.md"]) {
+    account.replaceChildren(link("Evidence and status for physicists ↗", `${goal.url}/Evidence/Basic.md`));
+  }
   // The discussion is the one an open ticket shows on Goals, with its own heading here.
   const row = goalRow({ kind: "goals", item: `goal/${goal.id}`, title: goal.title, tags: [] }, votes);
   row.querySelector(".goal-title").click();

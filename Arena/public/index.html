@@ -149,14 +149,11 @@
         <aside class="page-editorial-sidebar ticket-sidebar">
           <nav aria-label="Ticket sections"><p class="site-nav-heading">On this page</p><ul>
             <li><a class="site-nav-link site-sidebar-link" data-ticket-section="goal-prompt">Prompt</a></li>
-            <li><a class="site-nav-link site-sidebar-link" data-ticket-section="goal-evidence-title">Evidence</a></li>
             <li><a class="site-nav-link site-sidebar-link" data-ticket-section="goal-discussion">Discussion</a></li>
           </ul></nav>
         </aside>
         <aside class="ticket-status" aria-label="Ticket status">
-          <div class="ticket-progress"><ol class="ticket-stages" aria-label="Ticket progress">
-            <li class="stage-passed">holding area</li><li class="stage-passed">approved</li><li class="stage-passed">in review</li><li aria-current="step">merged</li>
-          </ol></div>
+          <div class="ticket-progress"><ol class="ticket-stages" id="goal-stages" aria-label="Goal progress"></ol></div>
         </aside>
         <article class="goal-roadmap ticket-page">
           <nav class="ticket-actions" aria-label="Ticket actions"><a href="#goals"><span aria-hidden="true">←</span> Back to Goals</a><span class="prompt-tools"><a class="ticket-history-link" id="goal-source" target="_blank" rel="noopener">View the files on the Core server ↗</a></span></nav>
@@ -166,11 +163,8 @@
               <div class="draft-heading"><h2 id="goal-prompt" tabindex="-1">Prompt</h2></div>
               <p id="goal-text"></p>
               <p id="goal-reference" hidden></p>
+              <p id="goal-evidence-link" hidden></p>
             </div>
-          </section>
-          <section class="reader-roadmap" aria-labelledby="goal-evidence-title">
-            <header class="draft-heading"><h2 id="goal-evidence-title" tabindex="-1">Evidence</h2></header>
-            <div id="goal-evidence"></div>
           </section>
           <div id="goal-discussion" tabindex="-1"></div>
         </article>
