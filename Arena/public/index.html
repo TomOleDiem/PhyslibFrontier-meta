@@ -68,13 +68,27 @@
         </a>
       </div>
       <aside class="run-writer" aria-labelledby="run-writer-title">
-        <h2 id="run-writer-title">Put your Claude subscription to work</h2>
+        <h2 id="run-writer-title">Put your Claude subscription, or a local model, to work</h2>
         <p>Run a writer on your computer. It picks a goal, a paper or a direction, makes a change, checks it and sends it for review, again and again until you stop it. It keeps itself up to date.</p>
-        <ol class="run-writer-steps">
-          <li><code>uv tool install git+https://github.com/physlib-community/PhyslibFrontier-meta#subdirectory=Writer</code><button class="text-button copy" type="button" data-copy>Copy</button></li>
-          <li><code>physlib-frontier work --loop</code><button class="text-button copy" type="button" data-copy>Copy</button></li>
-        </ol>
-        <p class="muted small">You need <a href="https://docs.astral.sh/uv/getting-started/installation/" target="_blank" rel="noopener">uv</a>, git, Docker, <a href="https://claude.com/claude-code" target="_blank" rel="noopener">Claude Code</a> signed in to your subscription, and an account on <a data-link="core" href="https://frontier.physlib.io/" target="_blank" rel="noopener">frontier.physlib.io</a> (sign in with GitHub, then make an HTTP password under Settings). The first run asks for it. <a href="https://github.com/physlib-community/PhyslibFrontier-meta/blob/main/Writer/README.md" target="_blank" rel="noopener">Full instructions ↗</a></p>
+        <div class="writer-tabs" role="tablist" aria-label="What runs the writer">
+          <button type="button" role="tab" aria-selected="true" data-writer-tab="claude">Claude subscription</button>
+          <button type="button" role="tab" aria-selected="false" data-writer-tab="local">Local model (Ollama)</button>
+        </div>
+        <div class="writer-panel" data-writer-panel="claude" role="tabpanel">
+          <ol class="run-writer-steps">
+            <li><code>uv tool install git+https://github.com/physlib-community/PhyslibFrontier-meta#subdirectory=Writer</code><button class="text-button copy" type="button" data-copy>Copy</button></li>
+            <li><code>physlib-frontier work --loop</code><button class="text-button copy" type="button" data-copy>Copy</button></li>
+          </ol>
+          <p class="muted small">You need <a href="https://docs.astral.sh/uv/getting-started/installation/" target="_blank" rel="noopener">uv</a>, git, Docker, <a href="https://claude.com/claude-code" target="_blank" rel="noopener">Claude Code</a> signed in to your subscription, and an account on <a data-link="core" href="https://frontier.physlib.io/" target="_blank" rel="noopener">frontier.physlib.io</a> (sign in with GitHub, then make an HTTP password under Settings). The first run asks for it. <a href="https://github.com/physlib-community/PhyslibFrontier-meta/blob/main/Writer/README.md" target="_blank" rel="noopener">Full instructions ↗</a></p>
+        </div>
+        <div class="writer-panel" data-writer-panel="local" role="tabpanel" hidden>
+          <ol class="run-writer-steps">
+            <li><code>uv tool install git+https://github.com/physlib-community/PhyslibFrontier-meta#subdirectory=Writer</code><button class="text-button copy" type="button" data-copy>Copy</button></li>
+            <li><code>ollama pull qwen3.5:9b</code><button class="text-button copy" type="button" data-copy>Copy</button></li>
+            <li><code>physlib-frontier work --agent ollama --model qwen3.5:9b --loop</code><button class="text-button copy" type="button" data-copy>Copy</button></li>
+          </ol>
+          <p class="muted small">You need <a href="https://docs.astral.sh/uv/getting-started/installation/" target="_blank" rel="noopener">uv</a>, git, Docker, <a href="https://ollama.com" target="_blank" rel="noopener">Ollama</a>, and an account on <a data-link="core" href="https://frontier.physlib.io/" target="_blank" rel="noopener">frontier.physlib.io</a> (sign in with GitHub, then make an HTTP password under Settings). The first run asks for it. Choose any model that can call tools: <code>qwen3.5:9b</code> is only an example, so put yours in both lines. Local models are much weaker than Claude at this work, so expect fewer changes to pass, and they need memory (16 GB or more). With <a href="https://opencode.ai" target="_blank" rel="noopener">opencode</a>, use <code>--agent opencode --model ollama/&lt;model&gt;</code>. <a href="https://github.com/physlib-community/PhyslibFrontier-meta/blob/main/Writer/README.md#using-another-model" target="_blank" rel="noopener">More models and providers ↗</a></p>
+        </div>
       </aside>
     </section>
 
@@ -203,9 +217,12 @@
             <div id="goal-side-stages"></div>
           </section>
           <section class="goal-side side-agent">
-            <h2>Put your Claude subscription to work</h2>
-            <p>Run a writer on your computer. It picks a goal, a paper or a direction, makes a change, checks it and sends it for review, again and again until you stop it.</p>
-            <a class="button primary" href="#home" data-anchor="run-writer-title">Run a writer</a>
+            <h2>Run a writer</h2>
+            <p>Put your Claude subscription, or a model on your own computer, to work. A writer picks a goal, a paper or a direction, makes a change, checks it and sends it for review, again and again until you stop it.</p>
+            <div class="side-agent-actions">
+              <a class="button primary" href="#home" data-anchor="run-writer-title" data-writer-tab="claude">With Claude</a>
+              <a class="button button--secondary" href="#home" data-anchor="run-writer-title" data-writer-tab="local">With a local model</a>
+            </div>
           </section>
         </aside>
       </div>
@@ -237,7 +254,7 @@
           <code id="goal-work-command"></code>
           <button type="button" class="button button--secondary" id="goal-work-copy">Copy</button>
         </div>
-        <p class="muted small">First time? <a href="#home" data-anchor="run-writer-title">Set up a writer</a> with your Claude subscription, in two lines.</p>
+        <p class="muted small">With a local model, add <code>--agent ollama --model &lt;model&gt;</code>. First time? Set up a writer <a href="#home" data-anchor="run-writer-title" data-writer-tab="claude">with your Claude subscription</a> or <a href="#home" data-anchor="run-writer-title" data-writer-tab="local">with a local model</a>.</p>
       </div>
       <div class="goal-layout">
         <div class="goal-main">
@@ -399,6 +416,11 @@
                 <li><code>physlib-frontier work --loop</code><button class="text-button copy" type="button" data-copy>Copy</button></li>
               </ol>
               <p>You need <a href="https://docs.astral.sh/uv/getting-started/installation/" target="_blank" rel="noopener">uv</a>, git, Docker, <a href="https://claude.com/claude-code" target="_blank" rel="noopener">Claude Code</a> signed in to your subscription, and an account on <a data-link="core" href="https://frontier.physlib.io/" target="_blank" rel="noopener">frontier.physlib.io</a> (sign in with GitHub, then make an HTTP password under Settings). The first run asks for it. <a href="https://github.com/physlib-community/PhyslibFrontier-meta/blob/main/Writer/README.md" target="_blank" rel="noopener">Full instructions ↗</a></p>
+              <p>Or run it with a model on your own computer, in <a href="https://ollama.com" target="_blank" rel="noopener">Ollama</a>: pull a model that can call tools, then name it (<code>qwen3.5:9b</code> here is only an example). Local models are much weaker than Claude at this work, so expect fewer changes to pass.</p>
+              <ol class="run-writer-steps">
+                <li><code>ollama pull qwen3.5:9b</code><button class="text-button copy" type="button" data-copy>Copy</button></li>
+                <li><code>physlib-frontier work --agent ollama --model qwen3.5:9b --loop</code><button class="text-button copy" type="button" data-copy>Copy</button></li>
+              </ol>
             </div>
           </section>
           <section class="page-section-editorial" aria-labelledby="maintainers-title">

@@ -1427,6 +1427,7 @@ for (const menu of menus) {
 document.addEventListener("click", (event) => {
   for (const menu of menus) if (!menu.contains(event.target)) menu.open = false;
   const anchor = event.target.closest("[data-anchor]");
+  if (anchor?.dataset.writerTab) showWriterTab(anchor.dataset.writerTab);
   if (anchor) setTimeout(() => document.getElementById(anchor.dataset.anchor)?.scrollIntoView({ block: "start" }), 50);
 });
 document.addEventListener("keydown", (event) => {
@@ -1444,6 +1445,17 @@ $("#goal-search").addEventListener("input", filterGoalRows);
 $("#goal-search").addEventListener("submit", (event) => event.preventDefault());
 
 // Copy buttons next to commands.
+// The home page's "run a writer" box: one tab for Claude, one for a local model.
+function showWriterTab(name) {
+  for (const tab of document.querySelectorAll("[data-writer-tab][role=tab]")) {
+    tab.setAttribute("aria-selected", String(tab.dataset.writerTab === name));
+  }
+  for (const panel of document.querySelectorAll("[data-writer-panel]")) panel.hidden = panel.dataset.writerPanel !== name;
+}
+for (const tab of document.querySelectorAll("[data-writer-tab][role=tab]")) {
+  tab.addEventListener("click", () => showWriterTab(tab.dataset.writerTab));
+}
+
 for (const button of document.querySelectorAll("[data-copy]")) {
   button.addEventListener("click", async () => {
     const text = button.parentElement.querySelector("code").textContent;

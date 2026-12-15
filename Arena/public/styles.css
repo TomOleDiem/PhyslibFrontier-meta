@@ -906,3 +906,14 @@ details[open] > .site-disclosure > .site-chevron { transform: rotate(90deg); }
 .goal-head { flex-direction: column; align-items: stretch; gap: 14px; }
 .goal-head-text { flex: none; }
 .goal-head .view-title { max-width: 30ch; }
+
+/* "Run a writer": a tab for Claude, a tab for a local model. */
+.writer-tabs { display: flex; flex-wrap: wrap; gap: 0; margin: 0 0 14px; border-bottom: 1px solid var(--border); }
+.writer-tabs [role=tab] { padding: 8px 14px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted);
+  font: 600 .875rem/1.2 var(--font-sans); cursor: pointer; }
+.writer-tabs [role=tab]:hover { color: var(--foreground); }
+.writer-tabs [role=tab][aria-selected="true"] { border-bottom-color: var(--accent); color: var(--foreground); }
+.writer-panel[hidden] { display: none; }
+.run-writer .muted code, .goal-work-box code { font-family: var(--mono); font-size: .85em; }
+.side-agent-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.side-agent-actions .button { flex: 1 1 auto; text-align: center; }
