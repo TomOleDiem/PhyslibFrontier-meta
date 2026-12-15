@@ -3,7 +3,8 @@ writer.toml; base.py says what each provides.
 
     claude     Claude Code, on your Claude subscription (the default)
     api        your Anthropic API key
-    openai     any OpenAI-style chat API: Ollama, vLLM, LM Studio, OpenRouter, OpenAI ([agents.openai])
+    ollama     a model in Ollama, on your own computer ([agents.ollama])
+    openai     any OpenAI-style chat API: OpenAI, OpenRouter, vLLM, LM Studio ([agents.openai])
     opencode   opencode, with the model it is set up for, Ollama's included ([agents.opencode])
 
 Every backend gets the same tools, sandbox, checks and self-review; only the model differs.
@@ -13,7 +14,7 @@ from __future__ import annotations
 
 import importlib
 
-MODULES = {"claude": "agents.claude_code", "api": "agents.anthropic_api",
+MODULES = {"claude": "agents.claude_code", "api": "agents.anthropic_api", "ollama": "agents.ollama",
            "openai": "agents.openai_compatible", "opencode": "agents.opencode"}
 NAMES = tuple(MODULES)
 

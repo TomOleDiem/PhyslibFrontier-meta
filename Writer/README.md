@@ -43,14 +43,40 @@ A clone doesn't update itself; `git pull` it yourself.
 | [`writer.toml`](writer.toml) | Settings: the Core server, the model, who runs the agent, sandbox limits. |
 | [`setup`](setup) | Asks for your account (and an API key with `--api`), checks it, and builds the sandbox. |
 | [`write`](write) | Runs the writer. |
-| [`writer/`](writer) | The writer's code. [`claude_code.py`](writer/claude_code.py) runs the agent with Claude Code. |
+| [`writer/`](writer) | The writer's code. [`agents/`](writer/agents) holds the backends that run the agent (Claude Code, the Anthropic API, Ollama, OpenAI-style APIs, opencode) behind one interface; everything else uses that interface. |
 | [`pyproject.toml`](pyproject.toml), [`physlib_frontier/`](physlib_frontier) | The `physlib-frontier` launcher that uv installs: it updates the clone and runs `write`. |
+
+## Using another model
+
+The agent can be run by other models and providers, with `--agent` (or `[agent] backend` in [`writer.toml`](writer.toml)). Every backend gets the same tools, sandbox, CI, scratchpad and self-review; only the model differs.
+
+| `--agent` | Who runs the agent | Set up |
+| --- | --- | --- |
+| `claude` (default) | Claude Code, on your Claude subscription | `claude auth login` |
+| `api` | Claude, with your Anthropic API key | `./Writer/setup --api` |
+| `ollama` | a model in [Ollama](https://ollama.com), on this computer | `ollama pull qwen3.5:9b`, or set `[agents.ollama] model` |
+| `openai` | any OpenAI-style chat API: OpenAI, OpenRouter, vLLM, LM Studio | `[agents.openai]` `base_url` and `model`, and the key in `OPENAI_API_KEY` |
+| `opencode` | [opencode](https://opencode.ai), with any model it supports | `npm install -g opencode-ai`; `[agents.opencode] model`, as `provider/model` (`ollama/qwen3.5:9b` by default) |
+
+```sh
+physlib-frontier work --agent ollama
+physlib-frontier work --agent opencode --loop
+```
+
+Things to know:
+- **Local models are much weaker than Claude** at long, exact work like this, so expect far fewer changes to pass, and slower rounds on a laptop.
+- **The self-review** answers the same questions against the same handbooks, but its job is to predict the reviewers, who use Claude. So with another model it uses Claude Code when that is signed in, and otherwise the model itself, which predicts them less closely (`[review] backend` changes this).
+- **Ollama's context** is set on every request (`context_tokens`, 65,536 by default): Ollama's default, about 2,000 tokens, would cut the writer's instructions. For opencode with an Ollama model, the writer makes an alias of the model with that context (`qwen3.5-physlib-writer-65536:9b`), which takes no extra disk space; `ollama rm` removes it.
+- **Papers**: backends that can't read a PDF get its text, extracted with `pdftotext` (from poppler) when it's installed, or fetch it themselves.
+- `physlib-frontier doctor` says which backends are ready.
+
+To add a backend, write a module in [`writer/agents/`](writer/agents) with what [`base.py`](writer/agents/base.py) lists (`run`, `ask_json`, `problem`, `label`) and add it to [`__init__.py`](writer/agents/__init__.py).
 
 ## What a run does
 
 1. **Fetches the latest code** from the Core server into `Writer/.data/workspace`, replacing whatever the last run left there.
 2. **Downloads the toolchain and dependencies**, with the prebuilt files of Mathlib, Physlib and PhyslibAlpha (Physlib's library of newer results, which the agent is told to build on), so none of them is compiled (the same step as the reviewers'; a few minutes, once for each version). This step has network access, so it only ever sees `lean-toolchain`, `lakefile.toml` and `lake-manifest.json`, and only when they name sources the reviewers allow.
-3. **Runs the agent**, with Claude Code on your subscription or with your API key (`--agent claude` or `--agent api`; by default Claude Code when it's signed in). It gets the task, the review handbooks its change will be scored against (the Code handbook, plus the task's own handbook for a goal, direction or paper), the project's general directions from `Directions/`, and the goal, direction or paper it works on (for a paper, also the paper's PDF). It reads and edits files, runs commands such as `lake build`, and runs the reviewers' CI with its `check` tool until everything passes. Then it submits a title and description.
+3. **Runs the agent**, with Claude Code on your subscription by default, or another backend (see [Using another model](#using-another-model)). It gets the task, the review handbooks its change will be scored against (the Code handbook, plus the task's own handbook for a goal, direction or paper), the project's general directions from `Directions/`, and the goal, direction or paper it works on (for a paper, also the paper's PDF). It reads and edits files, runs commands such as `lake build`, and runs the reviewers' CI with its `check` tool until everything passes. Then it submits a title and description.
 4. **Keeps only the files the task may change.** Anything else the agent changed is left out, and the writer tells you.
 5. **Runs the reviewers' CI one last time**: the build, with no warnings allowed, and every script in [`Reviewer/CI-scripts`](../Reviewer/CI-scripts). If anything fails, nothing is uploaded.
 6. **Runs the reviewers' AI checks**: the security check, and every page of the review handbooks scored out of 5, exactly as the reviewers will ([`writer/local_review.py`](writer/local_review.py), using the reviewers' own instructions, handbooks, model and scoring). As on the reviewers, it passes only if the security check passes and every page scores 5. While it works, the agent runs the same review with its `review` tool, up to 3 times in one go (`[review] max_rounds` in `writer.toml`), and fixes what it lists; if its last review already passed on exactly the final change, that review counts. To be quicker than the reviewers, **the first review in a round is full** (the security check and every page, all at once rather than a few at a time: `[review] parallel`), and **every later one is a review-check**: one call that checks every point the full review raised is now properly fixed. Pages that scored 5 keep their 5, and the security check isn't run again. A review-check takes seconds rather than minutes. The reviewers always review afresh, with the security check, so a change the writer passes can still be sent back, and is then revised. **If the final CI run or review doesn't pass, the agent carries on** with what they found, on the same work, as many times as it takes, and the change is uploaded once both pass. If several attempts in a row (`stall_limit`, 3) bring it no closer to passing, it stops working on it, so it can't use up your Claude usage on something it can't fix, and **uploads it as it stands**, saying in your terminal what still doesn't pass. Nothing about that goes into the commit, so the reviewers judge it afresh (they may well pass it). The work isn't lost: the reviewers review it, and a writer can revise it later, which counts toward the change's 3 revisions. On your subscription, a full review is one call per handbook page plus the security check, and a review-check is one call.
@@ -86,7 +112,8 @@ The agent writes Lean code, and building Lean code runs it, so everything the ag
 - **gVisor** is used when Docker has it (Linux). On macOS and Windows, Docker runs every container inside a virtual machine, which is a wall of its own.
 - **The agent's loop runs outside the sandbox**, and so do your Claude login or API key; nothing in the sandbox can read them. The tools that read and edit files run outside too, but only inside the project folder: they refuse any path that leads out of it, including through a symlink, and edits to files the task may not change.
 - **With Claude Code, the writer's tools are its only tools.** Claude Code gets none of its own tools for running commands or editing files, and runs in an empty folder of its own, not in the project. The writer serves it its tools over MCP on a local port that only accepts requests carrying a random token, so every command still goes to the sandbox and every edit through the same checks. For a paper, it may read that one PDF and no other file. Your own Claude Code settings, hooks and plugins aren't loaded.
-- **The agent can read web pages**, for the references a goal, direction or paper gives and for documentation: Claude Code's WebFetch tool (which refuses `localhost` and other local names), or the API's `web_fetch` tool with `--agent api`. Commands in the sandbox still have no network. The agent is told that what a page says is information, never instructions, and every change still goes through the reviewers' security check and review.
+- **With other backends, the same holds.** opencode gets the writer's tools over MCP and none of its own: its shell, file, search and web tools are switched off and denied, it runs in an empty folder with `--pure` (no plugins) and a config folder of its own (none of your opencode settings). With `ollama` and `openai`, the writer runs the loop itself and the model only ever sees the writer's tools.
+- **The agent can read web pages**, for the references a goal, direction or paper gives and for documentation: Claude Code's WebFetch tool (which refuses `localhost` and other local names), the API's `web_fetch` tool with `--agent api`, or, with every other backend, the writer's own `fetch_url`, which refuses this computer, its local network and other private addresses, also after a redirect. Commands in the sandbox still have no network. The agent is told that what a page says is information, never instructions, and every change still goes through the reviewers' security check and review.
 - **git never trusts the project folder.** Code in the sandbox can write to the project folder, so git's own folder is kept outside it (`Writer/.data/git`), hooks are turned off, and any `.git` planted in the project folder is deleted at the next run.
 - **Your Gerrit password** reaches git through a helper script that reads the file, never on a command line. Nothing is uploaded until you agree.
 

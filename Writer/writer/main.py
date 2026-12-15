@@ -299,7 +299,7 @@ def choose_agent(asked: str | None, cfg: dict) -> str:
             raise SystemExit("Install Claude Code (https://claude.com/claude-code) and sign in with "
                              "`claude auth login` to use your Claude subscription, or store an API key "
                              "with ./Writer/setup --api, or choose another model with --agent "
-                             "(openai, opencode; see writer.toml).")
+                             "(ollama, openai, opencode; see writer.toml).")
         raise SystemExit("Claude Code isn't signed in. Run `claude auth login`, or store an API key with "
                          "./Writer/setup --api.")
     if agent not in agents.NAMES:
@@ -314,15 +314,15 @@ def choose_agent(asked: str | None, cfg: dict) -> str:
 def choose_reviewer(agent: str, cfg: dict) -> str:
     """Which backend answers the self-review: [review] backend in writer.toml. "auto" is the agent's
     own for claude and api; for another model, Claude Code if it is signed in, since it predicts the
-    reviewers' Claude best, and otherwise the agent's own (opencode's through [agents.openai])."""
+    reviewers' Claude best, and otherwise the agent's own model."""
     chosen = cfg.get("review", {}).get("backend", "auto")
     if chosen == "auto":
         if agent in ("claude", "api"):
             return agent
         status = agents.backend("claude").login_status()
-        chosen = "claude" if status and status.get("loggedIn") else ("openai" if agent == "opencode" else agent)
-    if chosen not in ("claude", "api", "openai"):
-        raise SystemExit(f"[review] backend `{chosen}` can't answer the self-review: use auto, claude, api or openai.")
+        chosen = "claude" if status and status.get("loggedIn") else agent
+    if chosen not in agents.NAMES:
+        raise SystemExit(f"[review] backend `{chosen}` isn't one of auto, {', '.join(agents.NAMES)}.")
     return chosen
 
 
@@ -387,7 +387,7 @@ def main() -> int:
     parser.add_argument("--loop", action="store_true", help="with work: keep going until Ctrl-C")
     parser.add_argument("--agent", choices=list(agents.NAMES),
                         help="who runs the agent: claude (your subscription, the default), api (Anthropic API key), "
-                             "openai (an OpenAI-style API, Ollama's included) or opencode; see writer.toml")
+                             "ollama (a local model), openai (an OpenAI-style API) or opencode; see writer.toml")
     parser.add_argument("--change", type=int, help="with work: revise this change, after its review")
     parser.add_argument("--goal", help="a goal's ID (default: an open goal at random)")
     parser.add_argument("--direction", help="a direction's ID (default: one at random)")
@@ -840,7 +840,7 @@ def doctor(cfg: dict, asked_agent: str | None) -> int:
     has_key = (SECRETS / "anthropic-api-key").is_file()
     log(f"  {'ok  ' if has_key else '--  '} {'an' if has_key else 'no'} Anthropic API key stored"
         + ("" if has_key else " (only needed with --agent api)"))
-    for name in ("openai", "opencode"):
+    for name in ("ollama", "openai", "opencode"):
         problem = agents.backend(name).problem(cfg)
         log(f"  {'--  ' if problem else 'ok  '} --agent {name}: "
             + (problem if problem else agents.backend(name).label(cfg)))

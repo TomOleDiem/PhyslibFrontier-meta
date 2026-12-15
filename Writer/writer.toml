@@ -20,9 +20,15 @@ branch = "main"
 url = "https://arena.physlib.io/"
 
 [agent]
-# Who runs the agent: "claude" (Claude Code, on your Claude subscription),
-# "api" (your Anthropic API key, ./Writer/setup --api), or "auto": Claude Code
-# when it's installed and signed in, otherwise the API key.
+# Who runs the agent (writer/agents/; --agent overrides it):
+#   "claude"    Claude Code, on your Claude subscription
+#   "api"       your Anthropic API key (./Writer/setup --api)
+#   "ollama"    a model in Ollama, on this computer        ([agents.ollama])
+#   "openai"    any OpenAI-style chat API                  ([agents.openai])
+#   "opencode"  opencode, with the model set below         ([agents.opencode])
+#   "auto"      Claude Code when it's signed in, otherwise the API key
+# Every backend gets the same tools, sandbox, CI and self-review; the model
+# and effort below are for claude and api.
 backend = "auto"
 model = "claude-opus-5-5"
 effort = "high"
@@ -43,6 +49,11 @@ max_rounds = 3                  # reviews the agent may ask for in one go, befor
 # point the full review raised is properly fixed. (The reviewers always
 # review afresh, with the security check, before anything merges.)
 parallel = 20                   # model calls at once in a full review (the reviewers run 4)
+# Who answers the self-review's questions: "auto" is the agent's own backend
+# for claude and api; for another model, Claude Code when it is signed in,
+# since it predicts the reviewers' Claude best, otherwise that model itself.
+# Or name a backend: "claude", "api", "ollama", "openai", "opencode".
+backend = "auto"
 # When the final checks don't pass, the agent carries on with what they found,
 # as many times as it takes. After this many attempts in a row that don't
 # bring the change closer to passing, it stops and uploads the change as it
@@ -55,6 +66,39 @@ stall_limit = 3
 [claude_code]
 max_tool_calls = 300            # after this, the agent is told to submit
 timeout_minutes = 240           # a round is stopped after this long
+
+# --agent ollama: a model in Ollama on this computer. Pull it first
+# (`ollama pull qwen3.5:9b`). Local models are much weaker than Claude at this
+# work, so expect far fewer changes to pass. The context is set on every
+# request: Ollama's default, about 2,000 tokens, would cut the instructions.
+[agents.ollama]
+model = "qwen3.5:9b"
+host = "http://localhost:11434"
+context_tokens = 65536
+max_turns = 150
+timeout_minutes = 480
+
+# --agent openai: any OpenAI-style chat API, such as OpenAI, OpenRouter,
+# vLLM or LM Studio. The API key is read from the environment variable named
+# here (leave it empty for a local server that needs none).
+[agents.openai]
+base_url = "https://api.openai.com/v1"
+model = ""
+api_key_env = "OPENAI_API_KEY"
+max_turns = 150
+timeout_minutes = 240
+
+# --agent opencode: opencode (https://opencode.ai) runs the loop, with the
+# writer's tools over MCP and none of its own, and the model given as
+# provider/model. For "ollama/<model>", the writer makes an Ollama alias of
+# the model with the context below (no extra disk space); other providers use
+# your own opencode sign-in (`opencode auth login`).
+[agents.opencode]
+model = "ollama/qwen3.5:9b"
+ollama_host = "http://localhost:11434"
+context_tokens = 65536
+max_turns = 150
+timeout_minutes = 480
 
 # Every command the agent runs, such as `lake build`, runs in a container:
 # no network, no secrets, a read-only system, and only the project folder
