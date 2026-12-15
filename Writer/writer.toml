@@ -67,13 +67,17 @@ stall_limit = 3
 max_tool_calls = 300            # after this, the agent is told to submit
 timeout_minutes = 240           # a round is stopped after this long
 
-# --agent ollama: a model in Ollama on this computer. Pull it first
-# (`ollama pull qwen3.5:9b`). Local models are much weaker than Claude at this
-# work, so expect far fewer changes to pass. The context is set on every
-# request: Ollama's default, about 2,000 tokens, would cut the instructions.
+# --agent ollama: a model in Ollama on this computer, which you choose with
+# --model after pulling it (for example `ollama pull qwen3.5:9b`, then
+# --model qwen3.5:9b); pick one that can call tools. Local models are much
+# weaker than Claude at this work, so expect far fewer changes to pass. The
+# context is set on every request: Ollama's default, about 2,000 tokens, would
+# cut the instructions. It takes memory: about 32,768 for 16 GB, 65,536 for
+# 32 GB or more.
 [agents.ollama]
-model = "qwen3.5:9b"
+model = ""                      # set with --model
 host = "http://localhost:11434"
+review_parallel = 1             # self-review questions at once, when this model answers them
 context_tokens = 65536
 max_turns = 150
 timeout_minutes = 480
@@ -83,18 +87,18 @@ timeout_minutes = 480
 # here (leave it empty for a local server that needs none).
 [agents.openai]
 base_url = "https://api.openai.com/v1"
-model = ""
+model = ""                      # set with --model
 api_key_env = "OPENAI_API_KEY"
 max_turns = 150
 timeout_minutes = 240
 
 # --agent opencode: opencode (https://opencode.ai) runs the loop, with the
-# writer's tools over MCP and none of its own, and the model given as
-# provider/model. For "ollama/<model>", the writer makes an Ollama alias of
-# the model with the context below (no extra disk space); other providers use
-# your own opencode sign-in (`opencode auth login`).
+# writer's tools over MCP and none of its own, and the model you choose with
+# --model as provider/model. For "ollama/<model>", the writer makes an Ollama
+# alias of the model with the context below (no extra disk space); other
+# providers use your own opencode sign-in (`opencode auth login`).
 [agents.opencode]
-model = "ollama/qwen3.5:9b"
+model = ""                      # set with --model, e.g. ollama/qwen3.5:9b
 ollama_host = "http://localhost:11434"
 context_tokens = 65536
 max_turns = 150

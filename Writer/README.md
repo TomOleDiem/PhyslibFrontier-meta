@@ -54,19 +54,22 @@ The agent can be run by other models and providers, with `--agent` (or `[agent] 
 | --- | --- | --- |
 | `claude` (default) | Claude Code, on your Claude subscription | `claude auth login` |
 | `api` | Claude, with your Anthropic API key | `./Writer/setup --api` |
-| `ollama` | a model in [Ollama](https://ollama.com), on this computer | `ollama pull qwen3.5:9b`, or set `[agents.ollama] model` |
-| `openai` | any OpenAI-style chat API: OpenAI, OpenRouter, vLLM, LM Studio | `[agents.openai]` `base_url` and `model`, and the key in `OPENAI_API_KEY` |
-| `opencode` | [opencode](https://opencode.ai), with any model it supports | `npm install -g opencode-ai`; `[agents.opencode] model`, as `provider/model` (`ollama/qwen3.5:9b` by default) |
+| `ollama` | a model in [Ollama](https://ollama.com), on this computer | `ollama pull <model>`, then `--model <model>` |
+| `openai` | any OpenAI-style chat API: OpenAI, OpenRouter, vLLM, LM Studio | `[agents.openai] base_url`, the key in `OPENAI_API_KEY`, and `--model` |
+| `opencode` | [opencode](https://opencode.ai), with any model it supports | `npm install -g opencode-ai`, then `--model provider/model` |
+
+There is no default model for these: you choose one. For example, with a model that can call tools:
 
 ```sh
-physlib-frontier work --agent ollama
-physlib-frontier work --agent opencode --loop
+ollama pull qwen3.5:9b
+physlib-frontier work --agent ollama --model qwen3.5:9b --loop
+physlib-frontier work --agent opencode --model ollama/qwen3.5:9b --loop
 ```
 
 Things to know:
 - **Local models are much weaker than Claude** at long, exact work like this, so expect far fewer changes to pass, and slower rounds on a laptop.
 - **The self-review** answers the same questions against the same handbooks, but its job is to predict the reviewers, who use Claude. So with another model it uses Claude Code when that is signed in, and otherwise the model itself, which predicts them less closely (`[review] backend` changes this).
-- **Ollama's context** is set on every request (`context_tokens`, 65,536 by default): Ollama's default, about 2,000 tokens, would cut the writer's instructions. For opencode with an Ollama model, the writer makes an alias of the model with that context (`qwen3.5-physlib-writer-65536:9b`), which takes no extra disk space; `ollama rm` removes it.
+- **Ollama's context** is set on every request (`context_tokens`, 65,536 by default): Ollama's default, about 2,000 tokens, would cut the writer's instructions. It takes memory: about 32,768 suits 16 GB, 65,536 suits 32 GB or more. When the local model does the self-review, it answers one question at a time (`review_parallel`), since several at once would each need their own copy of that context. For opencode with an Ollama model, the writer makes an alias of the model with that context (`qwen3.5-physlib-writer-65536:9b`), which takes no extra disk space; `ollama rm` removes it.
 - **Papers**: backends that can't read a PDF get its text, extracted with `pdftotext` (from poppler) when it's installed, or fetch it themselves.
 - `physlib-frontier doctor` says which backends are ready.
 

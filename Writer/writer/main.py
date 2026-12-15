@@ -311,6 +311,15 @@ def choose_agent(asked: str | None, cfg: dict) -> str:
     return agent
 
 
+def set_model(cfg: dict, agent: str, model: str) -> None:
+    """--model: the model for this backend, in place of writer.toml's."""
+    if agent in ("auto", "claude", "api"):
+        cfg["agent"]["model"] = model
+        cfg.setdefault("claude_code", {})["model"] = model
+    else:
+        cfg.setdefault("agents", {}).setdefault(agent, {})["model"] = model
+
+
 def choose_reviewer(agent: str, cfg: dict) -> str:
     """Which backend answers the self-review: [review] backend in writer.toml. "auto" is the agent's
     own for claude and api; for another model, Claude Code if it is signed in, since it predicts the
@@ -389,6 +398,9 @@ def main() -> int:
                         help="who runs the agent: claude (your subscription, the default), api (Anthropic API key), "
                              "ollama (a local model), openai (an OpenAI-style API) or opencode; see writer.toml")
     parser.add_argument("--change", type=int, help="with work: revise this change, after its review")
+    parser.add_argument("--model", help="the model the agent runs on: required with ollama (a model you've pulled, "
+                                        "e.g. qwen3.5:9b), openai, and opencode (provider/model, e.g. "
+                                        "ollama/qwen3.5:9b); for claude and api it replaces [agent] model")
     parser.add_argument("--goal", help="a goal's ID (default: an open goal at random)")
     parser.add_argument("--direction", help="a direction's ID (default: one at random)")
     parser.add_argument("--paper", help="a paper's folder in Papers/, its arXiv ID (default: one at random)")
@@ -398,6 +410,8 @@ def main() -> int:
     args = parser.parse_args()
 
     cfg = load_toml(WRITER / "writer.toml")
+    if args.model:
+        set_model(cfg, args.agent or cfg["agent"].get("backend", "auto"), args.model)
     reviewer_cfg = load_toml(META / "Reviewer" / "reviewer.toml")
     tasks = load_toml(WRITER / "tasks.toml").get("writer-task", {})
 
@@ -583,10 +597,14 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
     review_backend = choose_reviewer(agent, cfg)
     if review_backend != agent:
         log(f"Self-review: {agents.backend(review_backend).label(cfg)}.")
+    # A model on this computer answers one question at a time: several at once would each need
+    # their own copy of its (long) context in memory.
+    parallel = cfg.get("agents", {}).get(review_backend, {}).get("review_parallel", 1) \
+        if review_backend in ("ollama", "opencode") else cfg.get("review", {}).get("parallel", 20)
     reviewer = local_review.LocalReview(
         reviewer_cfg, review_backend, handbooks,
         (SECRETS / "anthropic-api-key").read_text().strip() if review_backend == "api" else None, log,
-        cfg.get("review", {}).get("parallel", 20), cfg)
+        parallel, cfg)
     # "full": the round's full review, once one has scored every page. Every later review is a
     # review-check of its points (see local_review.py); the reviewers always review afresh.
     reviews = {"rounds": 0, "passed": None, "full": None, "full_handbooks": None,

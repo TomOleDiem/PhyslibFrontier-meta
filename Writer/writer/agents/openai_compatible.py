@@ -31,7 +31,7 @@ def label(cfg: dict) -> str:
 def problem(cfg: dict) -> str | None:
     s = settings(cfg)
     if not s["model"]:
-        return "Set [agents.openai] model (and base_url) in writer.toml."
+        return "Choose the model with --model, and the API with [agents.openai] base_url in writer.toml."
     key = os.environ.get(s["api_key_env"] or "", "")
     if s["api_key_env"] and not key:
         return f"Put the API key in the environment variable {s['api_key_env']} ([agents.openai] api_key_env)."

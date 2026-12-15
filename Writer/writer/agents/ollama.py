@@ -14,7 +14,7 @@ from agents import chat
 
 NAME = "ollama"
 READS_PDF = False
-DEFAULTS = {"host": "http://localhost:11434", "model": "qwen3.5:9b", "context_tokens": 65536,
+DEFAULTS = {"host": "http://localhost:11434", "model": "", "context_tokens": 65536,
             "max_turns": 150, "max_tool_calls": 300, "timeout_minutes": 480, "request_timeout_minutes": 30}
 
 
@@ -27,18 +27,21 @@ def settings(cfg: dict) -> dict:
 
 def label(cfg: dict) -> str:
     s = settings(cfg)
-    return f"{s['model']} in Ollama ({s['host']}, a {s['context_tokens']:,}-token context)"
+    return f"{s['model'] or '(no model chosen)'} in Ollama ({s['host']}, a {s['context_tokens']:,}-token context)"
 
 
 def problem(cfg: dict) -> str | None:
     s = settings(cfg)
+    if not s["model"]:
+        return ("Choose the Ollama model to run, with --model (for example --model qwen3.5:9b), after "
+                "`ollama pull` of it. Pick one that can call tools.")
     try:
         tags = chat._get(s["host"].rstrip("/") + "/api/tags")
     except (urllib.error.URLError, OSError, ValueError):
         return f"Ollama isn't running at {s['host']}: start it (the Ollama app, or `ollama serve`)."
     names = {m.get("name") for m in tags.get("models", [])}
     if s["model"] not in names and f"{s['model']}:latest" not in names:
-        return f"Ollama doesn't have {s['model']}: run `ollama pull {s['model']}`, or set [agents.ollama] model."
+        return f"Ollama doesn't have {s['model']}: run `ollama pull {s['model']}`, or choose another with --model."
     return None
 
 

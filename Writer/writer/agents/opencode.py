@@ -30,7 +30,7 @@ from agents.mcp_server import SERVER_NAME, ToolServer
 
 NAME = "opencode"
 READS_PDF = False
-DEFAULTS = {"model": "ollama/qwen3.5:9b", "ollama_host": "http://localhost:11434", "context_tokens": 65536,
+DEFAULTS = {"model": "", "ollama_host": "http://localhost:11434", "context_tokens": 65536,
             "max_turns": 150, "max_tool_calls": 300, "timeout_minutes": 480}
 
 # opencode's own tools, all switched off: the agent gets only the writer's, over MCP.
@@ -45,7 +45,7 @@ def settings(cfg: dict) -> dict:
 
 
 def label(cfg: dict) -> str:
-    return f"opencode with {settings(cfg)['model']}"
+    return f"opencode with {settings(cfg)['model'] or '(no model chosen)'}"
 
 
 def _ollama_model(s: dict) -> str | None:
@@ -63,6 +63,9 @@ def problem(cfg: dict) -> str | None:
     if not shutil.which("opencode"):
         return "opencode isn't installed: https://opencode.ai (for example `npm install -g opencode-ai`)."
     s = settings(cfg)
+    if "/" not in s["model"]:
+        return ("Choose opencode's model with --model, as provider/model: for example "
+                "--model ollama/qwen3.5:9b, or --model openai/<model> after `opencode auth login`.")
     model = _ollama_model(s)
     if model:
         return chat_problem(s, model)
@@ -76,7 +79,7 @@ def chat_problem(s: dict, model: str) -> str | None:
         return f"Ollama isn't running at {s['ollama_host']}: start it (the Ollama app, or `ollama serve`)."
     names = {m.get("name") for m in tags.get("models", [])}
     if model not in names and f"{model}:latest" not in names:
-        return f"Ollama doesn't have {model}: run `ollama pull {model}`, or set [agents.opencode] model."
+        return f"Ollama doesn't have {model}: run `ollama pull {model}`, or choose another with --model."
     return None
 
 
