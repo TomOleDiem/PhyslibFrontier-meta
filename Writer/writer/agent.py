@@ -1,8 +1,8 @@
-"""The writing agent: Claude with tools to read, edit, build and check the project.
+"""The writing agent's tools and instructions, the same whichever model runs it.
 
-The agent's loop runs here, on your computer: with your API key (run_agent
-below), or with Claude Code on your Claude subscription (claude_code.py),
-which gets these same tools over MCP and none of its own. The tools that
+The agent's loop is run by a backend in agents/ (Claude Code, the Anthropic
+API, an OpenAI-style API such as Ollama's, or opencode), which gets these
+tools and none of its own. The tools that
 only read or edit files run here, confined to the project folder, and edits
 are refused for files the task may not change. Every command the agent runs
 goes to the sandbox, with no network and no secrets.
@@ -14,7 +14,6 @@ import re
 from dataclasses import dataclass, field
 from typing import Callable
 
-import anthropic
 from anthropic import beta_tool
 
 from sandbox import Sandbox
@@ -95,9 +94,6 @@ class Context:
     # The reviewers' AI checks on the change as it stands, given the planned title and description.
     review: Callable[[str, str], str] | None = None
 
-
-# Web pages the agent may read in one run with --agent api (Claude Code has its own limits).
-MAX_WEB_FETCHES = 30
 
 WEB_SECTION = """## Reading references
 
@@ -328,43 +324,3 @@ def make_tools(ctx: Context) -> list:
     if ctx.can_update_dependencies:
         tools.append(update_dependencies)
     return tools
-
-
-def run_agent(api_key: str, cfg: dict, system: str, note: str, ctx: Context,
-              document: tuple[str, str] | None = None) -> dict | None:
-    """Run the agent until it submits. `document` is a PDF to read, as (title, base64 data)."""
-    agent = cfg["agent"]
-    client = anthropic.Anthropic(api_key=api_key, max_retries=4, timeout=1800)
-    kickoff: str | list = "Start on the task." + (f"\n\nA note from the person running you:\n{note}" if note else "")
-    if document:
-        title, data = document
-        kickoff = [{"type": "document", "title": title,
-                    "source": {"type": "base64", "media_type": "application/pdf", "data": data}},
-                   {"type": "text", "text": kickoff}]
-    runner = client.beta.messages.tool_runner(
-        model=agent["model"],
-        max_tokens=agent["max_tokens"],
-        max_iterations=agent["max_turns"],
-        tools=[*make_tools(ctx), {"type": "web_fetch_20260209", "name": "web_fetch", "max_uses": MAX_WEB_FETCHES}],
-        system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
-        messages=[{"role": "user", "content": kickoff}],
-        cache_control={"type": "ephemeral"},
-        output_config={"effort": agent["effort"]},
-        # Long runs are summarised as they grow; refusals retry on a fallback model.
-        betas=["compact-2026-01-12", "server-side-fallback-2026-07-01"],
-        context_management={"edits": [{"type": "compact_20260112",
-                                       "trigger": {"type": "input_tokens", "value": agent["compact_after_tokens"]}}]},
-        fallbacks="default",
-    )
-    last = None
-    for message in runner:
-        last = message
-        for block in message.content:
-            if block.type == "text" and block.text.strip():
-                ctx.log(block.text.strip())
-            elif block.type == "tool_use" and block.name not in ("run", "check", "update_dependencies"):
-                detail = block.input.get("path") or block.input.get("folder") or block.input.get("pattern") or ""
-                ctx.log(f"  {block.name} {detail}".rstrip())
-    if last is not None and last.stop_reason == "refusal":
-        ctx.log("The model declined to continue with this task.")
-    return ctx.submission

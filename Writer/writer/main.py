@@ -59,10 +59,11 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-import claude_code
+import agents
 import handbook
 import local_review
-from agent import Context, make_tools, run_agent, system_prompt
+from agent import Context, make_tools, system_prompt
+from agents.base import AgentError, UsageLimit
 from sandbox import DependencyError, Sandbox, check_docker
 from workspace import Workspace, allowed
 
@@ -285,10 +286,11 @@ def load_env(agent: str) -> dict[str, str]:
 
 
 def choose_agent(asked: str | None, cfg: dict) -> str:
-    """claude (Claude Code, your subscription) or api (your API key)."""
+    """Which backend runs the agent (agents/): --agent, or [agent] backend in writer.toml. "auto" is
+    Claude Code when it is signed in, otherwise your Anthropic API key."""
     agent = asked or cfg["agent"].get("backend", "auto")
     if agent == "auto":
-        status = claude_code.login_status()
+        status = agents.backend("claude").login_status()
         if status and status.get("loggedIn"):
             return "claude"
         if (SECRETS / "anthropic-api-key").is_file():
@@ -296,12 +298,32 @@ def choose_agent(asked: str | None, cfg: dict) -> str:
         if status is None:
             raise SystemExit("Install Claude Code (https://claude.com/claude-code) and sign in with "
                              "`claude auth login` to use your Claude subscription, or store an API key "
-                             "with ./Writer/setup --api.")
+                             "with ./Writer/setup --api, or choose another model with --agent "
+                             "(openai, opencode; see writer.toml).")
         raise SystemExit("Claude Code isn't signed in. Run `claude auth login`, or store an API key with "
                          "./Writer/setup --api.")
-    if agent not in ("claude", "api"):
-        raise SystemExit(f"Unknown agent `{agent}`: use claude or api.")
+    if agent not in agents.NAMES:
+        raise SystemExit(f"Unknown agent `{agent}`: use {', '.join(agents.NAMES)}.")
+    if agent != "claude":            # Claude Code says itself what is missing when it runs
+        problem = agents.backend(agent).problem(cfg)
+        if problem:
+            raise SystemExit(problem)
     return agent
+
+
+def choose_reviewer(agent: str, cfg: dict) -> str:
+    """Which backend answers the self-review: [review] backend in writer.toml. "auto" is the agent's
+    own for claude and api; for another model, Claude Code if it is signed in, since it predicts the
+    reviewers' Claude best, and otherwise the agent's own (opencode's through [agents.openai])."""
+    chosen = cfg.get("review", {}).get("backend", "auto")
+    if chosen == "auto":
+        if agent in ("claude", "api"):
+            return agent
+        status = agents.backend("claude").login_status()
+        chosen = "claude" if status and status.get("loggedIn") else ("openai" if agent == "opencode" else agent)
+    if chosen not in ("claude", "api", "openai"):
+        raise SystemExit(f"[review] backend `{chosen}` can't answer the self-review: use auto, claude, api or openai.")
+    return chosen
 
 
 def resolve_task(tasks: dict, task_id: str, args) -> tuple[dict, str | None]:
@@ -363,7 +385,9 @@ def main() -> int:
     parser.add_argument("task")
     parser.add_argument("--task", dest="work_task", help="with work: the task to do (default: chosen for you)")
     parser.add_argument("--loop", action="store_true", help="with work: keep going until Ctrl-C")
-    parser.add_argument("--agent", choices=["claude", "api"], help="claude (your subscription) or api (API key)")
+    parser.add_argument("--agent", choices=list(agents.NAMES),
+                        help="who runs the agent: claude (your subscription, the default), api (Anthropic API key), "
+                             "openai (an OpenAI-style API, Ollama's included) or opencode; see writer.toml")
     parser.add_argument("--change", type=int, help="with work: revise this change, after its review")
     parser.add_argument("--goal", help="a goal's ID (default: an open goal at random)")
     parser.add_argument("--direction", help="a direction's ID (default: one at random)")
@@ -475,7 +499,7 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
         task_id = pick_task(workspace, main_rev, directions, tasks)
         task, works_on = resolve_task(tasks, task_id, args)
         log(f"Chose the task `{task_id}`: {task.get('name', '')}")
-    log(f"Agent: {'Claude Code, on your Claude subscription' if agent == 'claude' else 'your Anthropic API key'}.")
+    log(f"Agent: {agents.backend(agent).label(cfg)}.")
     goal = direction = paper = None
     document = None
     votes = arena_votes(cfg) if works_on and not (args.goal or args.direction or args.paper) else {}
@@ -556,10 +580,13 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
         return message
 
     # The reviewers' AI checks, run here: the agent's `review` tool, and the last check before uploading.
+    review_backend = choose_reviewer(agent, cfg)
+    if review_backend != agent:
+        log(f"Self-review: {agents.backend(review_backend).label(cfg)}.")
     reviewer = local_review.LocalReview(
-        reviewer_cfg, agent, handbooks,
-        (SECRETS / "anthropic-api-key").read_text().strip() if agent == "api" else None, log,
-        cfg.get("review", {}).get("parallel", 20))
+        reviewer_cfg, review_backend, handbooks,
+        (SECRETS / "anthropic-api-key").read_text().strip() if review_backend == "api" else None, log,
+        cfg.get("review", {}).get("parallel", 20), cfg)
     # "full": the round's full review, once one has scored every page. Every later review is a
     # review-check of its points (see local_review.py); the reviewers always review afresh.
     reviews = {"rounds": 0, "passed": None, "full": None, "full_handbooks": None,
@@ -636,12 +663,7 @@ def _round(args, task_id, yes, cfg, reviewer_cfg, tasks, project_url, core, agen
         reviews["rounds"] = 0
         log(f"Starting the agent on task `{task_id}`.\n" if attempt == 1 else
             f"\nAttempt {attempt}: the agent carries on with the same change, fixing what the checks found.\n")
-        if agent == "claude":
-            submission = claude_code.run_agent(cfg, system, args.note, ctx, make_tools(ctx), document)
-        else:
-            submission = run_agent((SECRETS / "anthropic-api-key").read_text().strip(), cfg, system, args.note,
-                                   ctx, (document[0], base64.standard_b64encode(document[1]).decode())
-                                   if document else None)
+        submission = agents.backend(agent).run(cfg, system, args.note, ctx, make_tools(ctx), document)
         if submission is None:
             log("\nThe agent stopped without submitting a change. Nothing was uploaded.")
             return 1
@@ -742,7 +764,7 @@ def work(args, cfg: dict, reviewer_cfg: dict, tasks: dict, project_url: str) -> 
         while True:
             try:
                 code = run_round(args, task_id, True, cfg, reviewer_cfg, tasks, project_url)
-            except claude_code.UsageLimit as limit:
+            except UsageLimit as limit:
                 if not args.loop:
                     log(f"\nYour Claude usage limit is reached ({limit}). Try again later.")
                     return 75
@@ -750,7 +772,7 @@ def work(args, cfg: dict, reviewer_cfg: dict, tasks: dict, project_url: str) -> 
                 code = None
                 log(f"\nYour Claude usage limit is reached. Waiting until "
                     f"{time.strftime('%H:%M', time.localtime(time.time() + wait))}, then carrying on.")
-            except claude_code.ClaudeCodeError as error:
+            except AgentError as error:
                 if not args.loop:
                     raise SystemExit(str(error)) from None
                 code, wait = 1, 600.0
@@ -807,7 +829,7 @@ def doctor(cfg: dict, asked_agent: str | None) -> int:
             report(False, f"can't reach {cfg['core']['url']} ({error})")
     else:
         report(False, "your Gerrit account", "Run ./Writer/setup (physlib-frontier asks on first use).")
-    status = claude_code.login_status()
+    status = agents.backend("claude").login_status()
     if status is None:
         log("  --   Claude Code isn't installed (needed for your Claude subscription): https://claude.com/claude-code")
     elif status.get("loggedIn"):
@@ -818,6 +840,10 @@ def doctor(cfg: dict, asked_agent: str | None) -> int:
     has_key = (SECRETS / "anthropic-api-key").is_file()
     log(f"  {'ok  ' if has_key else '--  '} {'an' if has_key else 'no'} Anthropic API key stored"
         + ("" if has_key else " (only needed with --agent api)"))
+    for name in ("openai", "opencode"):
+        problem = agents.backend(name).problem(cfg)
+        log(f"  {'--  ' if problem else 'ok  '} --agent {name}: "
+            + (problem if problem else agents.backend(name).label(cfg)))
     try:
         log(f"Agent: {choose_agent(asked_agent, cfg)}.")
     except SystemExit as error:

@@ -1,4 +1,4 @@
-"""Run the writing agent with Claude Code, on your Claude subscription.
+"""The claude backend: the writing agent run by Claude Code, on your Claude subscription.
 
 Claude Code runs the agent's loop and talks to Claude with your own login
 (`claude auth login`), so the work counts against your subscription rather
@@ -19,31 +19,24 @@ from __future__ import annotations
 import json
 import os
 import re
-import secrets
 import shutil
 import subprocess
 import tempfile
-import threading
 import time
-from http import HTTPStatus
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-SERVER_NAME = "writer"
-PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
+from agents.base import AgentError, ReviewUnavailable, UsageLimit
+from agents.mcp_server import SERVER_NAME, ToolServer
+
+NAME = "claude"
+LABEL = "Claude Code, on your Claude subscription"
 
 
-class UsageLimit(Exception):
-    """Claude Code says the subscription's usage limit is reached."""
+def label(cfg: dict) -> str:
+    return LABEL
+READS_PDF = True
 
-    def __init__(self, message: str, resets_at: float | None = None):
-        super().__init__(message)
-        self.resets_at = resets_at
-
-
-class ClaudeCodeError(Exception):
-    pass
-
+ClaudeCodeError = AgentError
 
 def login_status() -> dict | None:
     """What `claude auth status` reports, or None if Claude Code isn't installed."""
@@ -66,108 +59,6 @@ def _subscription_env() -> dict:
     return env
 
 
-# ------------------------------------------------------------ the tools, over MCP
-
-class ToolServer:
-    """A minimal MCP server (streamable HTTP, JSON responses) for the writer's tools.
-
-    Listens only on 127.0.0.1, and every request must carry a random token,
-    so other programs on the computer can't call the tools.
-    """
-
-    def __init__(self, tools: list, log, max_calls: int):
-        self.tools = {tool.name: tool for tool in tools}
-        self.log = log
-        self.max_calls = max_calls
-        self.calls = 0
-        self.token = secrets.token_urlsafe(32)
-        self.lock = threading.Lock()
-        server = self
-
-        class Handler(BaseHTTPRequestHandler):
-            def log_message(self, *args) -> None:  # quiet
-                pass
-
-            def do_GET(self) -> None:
-                self.send_response(HTTPStatus.METHOD_NOT_ALLOWED)
-                self.end_headers()
-
-            do_DELETE = do_GET
-
-            def do_POST(self) -> None:
-                if self.path.split("?")[0] != "/mcp" or \
-                        not secrets.compare_digest(self.headers.get("Authorization", ""), f"Bearer {server.token}"):
-                    self.send_response(HTTPStatus.UNAUTHORIZED)
-                    self.end_headers()
-                    return
-                try:
-                    length = int(self.headers.get("Content-Length", "0"))
-                    message = json.loads(self.rfile.read(min(length, 10_000_000)))
-                except (ValueError, OSError):
-                    self.send_response(HTTPStatus.BAD_REQUEST)
-                    self.end_headers()
-                    return
-                messages = message if isinstance(message, list) else [message]
-                replies = [r for r in (server.handle(m) for m in messages if isinstance(m, dict)) if r is not None]
-                if not replies:
-                    self.send_response(HTTPStatus.ACCEPTED)
-                    self.end_headers()
-                    return
-                body = json.dumps(replies if isinstance(message, list) else replies[0]).encode()
-                self.send_response(HTTPStatus.OK)
-                self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
-
-        self.http = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        self.url = f"http://127.0.0.1:{self.http.server_address[1]}/mcp"
-        threading.Thread(target=self.http.serve_forever, daemon=True).start()
-
-    def close(self) -> None:
-        self.http.shutdown()
-        self.http.server_close()
-
-    def handle(self, message: dict) -> dict | None:
-        method, ident = message.get("method"), message.get("id")
-        if ident is None:  # a notification, such as notifications/initialized
-            return None
-        if method == "initialize":
-            asked = (message.get("params") or {}).get("protocolVersion")
-            result = {"protocolVersion": asked if asked in PROTOCOL_VERSIONS else PROTOCOL_VERSIONS[0],
-                      "capabilities": {"tools": {"listChanged": False}},
-                      "serverInfo": {"name": "physlib-frontier-writer", "version": "1"}}
-        elif method == "ping":
-            result = {}
-        elif method == "tools/list":
-            result = {"tools": [{"name": t.name, "description": t.to_dict()["description"],
-                                 "inputSchema": t.to_dict()["input_schema"]} for t in self.tools.values()]}
-        elif method == "tools/call":
-            params = message.get("params") or {}
-            result = self.call(params.get("name"), params.get("arguments") or {})
-        else:
-            return {"jsonrpc": "2.0", "id": ident, "error": {"code": -32601, "message": f"Unknown method {method}"}}
-        return {"jsonrpc": "2.0", "id": ident, "result": result}
-
-    def call(self, name: str, arguments: dict) -> dict:
-        tool = self.tools.get(name)
-        if tool is None:
-            return {"content": [{"type": "text", "text": f"No tool called {name}."}], "isError": True}
-        with self.lock:  # one tool at a time: they share the project folder and the sandbox
-            self.calls += 1
-            if self.calls > self.max_calls and name != "submit":
-                return {"content": [{"type": "text", "text": "You have used all your tool calls for this change. "
-                                     "Call submit now, describing what you did and what is left."}], "isError": True}
-            if name not in ("run", "check", "update_dependencies"):
-                detail = arguments.get("path") or arguments.get("folder") or arguments.get("pattern") or ""
-                self.log(f"  {name} {detail}".rstrip())
-            try:
-                text = tool.call(arguments)
-            except Exception as error:  # noqa: BLE001 - reported to the agent, as with the API agent
-                return {"content": [{"type": "text", "text": f"Error: {error}"}], "isError": True}
-        return {"content": [{"type": "text", "text": str(text)}], "isError": False}
-
-
 # ------------------------------------------------------------ running Claude Code
 
 def _usage_limit(text: str) -> UsageLimit | None:
@@ -177,7 +68,7 @@ def _usage_limit(text: str) -> UsageLimit | None:
     return UsageLimit(text.strip()[:300], float(epoch[1]) if epoch else None)
 
 
-def run_agent(cfg: dict, system: str, note: str, ctx, tools: list,
+def run(cfg: dict, system: str, note: str, ctx, tools: list,
               document: tuple[str, bytes] | None = None) -> dict | None:
     """Run the agent with Claude Code until it submits. `document` is a PDF, as (title, bytes)."""
     claude = shutil.which("claude")
@@ -260,3 +151,43 @@ def run_agent(cfg: dict, system: str, note: str, ctx, tools: list,
     finally:
         server.close()
         shutil.rmtree(folder, ignore_errors=True)
+
+
+def problem(cfg: dict) -> str | None:
+    status = login_status()
+    if status is None:
+        return "Claude Code isn't installed: https://claude.com/claude-code, then `claude auth login`."
+    if not status.get("loggedIn"):
+        return "Claude Code isn't signed in: run `claude auth login`."
+    return None
+
+
+# ------------------------------------------------------------ the self-review's questions
+
+def ask_json(cfg: dict, reviewer_cfg: dict, system: str, text: str, schema: dict, effort: str) -> dict:
+    """One model call that answers with JSON for `schema`, for the self-review (claude -p --json-schema)."""
+    claude = shutil.which("claude")
+    if not claude:
+        raise ReviewUnavailable("Claude Code isn't installed")
+    with tempfile.TemporaryDirectory(prefix="physlib-frontier-review-") as folder:
+        (Path(folder) / "system.md").write_text(system)
+        command = [claude, "-p", "--system-prompt-file", str(Path(folder) / "system.md"),
+                   "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence",
+                   "--model", reviewer_cfg["ai"]["model"], "--effort", effort,
+                   "--output-format", "json", "--json-schema", json.dumps(schema)]
+        # The change goes on standard input: it can be far longer than a command line allows.
+        result = subprocess.run(command, input=text, capture_output=True, text=True, cwd=folder,
+                                env=_subscription_env(), timeout=1800)
+    try:
+        answer = json.loads(result.stdout)
+    except ValueError:
+        limit = _usage_limit(result.stderr)
+        if limit:
+            raise limit from None
+        raise ReviewUnavailable(f"Claude Code gave no answer: {result.stderr.strip()[-300:]}") from None
+    if answer.get("is_error") or not isinstance(answer.get("structured_output"), dict):
+        limit = _usage_limit(str(answer.get("result", "")))
+        if limit:
+            raise limit
+        raise ReviewUnavailable(str(answer.get("result", "no answer"))[:300])
+    return answer["structured_output"]

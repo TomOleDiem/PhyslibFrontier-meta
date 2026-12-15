@@ -17,22 +17,21 @@ It is the reviewer's own review: the frames, schemas and scoring rule come
 from Reviewer/app/ai.py, the instructions from Reviewer/Code-Review/Prompt.md
 and Reviewer/Security-Checks/Prompt.md, the handbooks from
 Reviewer/app/handbooks.py, and the model and effort from reviewer.toml. The
-calls go through Claude Code on your subscription, or through your API key
-with --agent api.
+calls go through a backend in agents/: Claude Code on your subscription by
+default, your API key with the api backend, or another model ([review]
+backend in writer.toml), which judges against the same handbooks but predicts
+the reviewers' Claude less closely.
 """
 
 from __future__ import annotations
 
 import hashlib
 import importlib.util
-import json
-import shutil
-import subprocess
-import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-import claude_code
+import agents
+from agents.base import ReviewUnavailable as AgentReviewUnavailable
 
 REVIEWER = Path(__file__).resolve().parent.parent.parent / "Reviewer"
 _spec = importlib.util.spec_from_file_location("reviewer_ai", REVIEWER / "app" / "ai.py")
@@ -76,45 +75,29 @@ CHECK_SCHEMA = {
 
 
 class LocalReview:
-    def __init__(self, reviewer_cfg: dict, agent: str, handbooks: dict[str, dict[str, str]], api_key: str | None,
-                 log=print, parallel: int = 20):
+    """The reviewers' checks, asked of `backend` (a name in agents.NAMES): the api backend uses the
+    reviewers' own client, the others answer each question with backend.ask_json."""
+
+    def __init__(self, reviewer_cfg: dict, backend: str, handbooks: dict[str, dict[str, str]], api_key: str | None,
+                 log=print, parallel: int = 20, writer_cfg: dict | None = None):
         self.cfg = reviewer_cfg
-        self.agent = agent
+        self.writer_cfg = writer_cfg or {}
+        self.agent = backend
+        self.backend = agents.backend(backend)
         self.handbooks = handbooks
         self.log = log
         self.parallel = max(1, parallel)
         self.code_prompt = (REVIEWER / reviewer_cfg["code_review"]["prompt"]).read_text()
         self.security_instructions = (REVIEWER / reviewer_cfg["security_review"]["prompt"]).read_text()
-        self.api = ai.AIReviewer(api_key, reviewer_cfg) if agent == "api" else None
+        self.api = ai.AIReviewer(api_key, reviewer_cfg) if backend == "api" else None
 
-    # ------------------------------------------------------------ one model call, with Claude Code
+    # ------------------------------------------------------------ one model call, by the review's backend
 
     def _ask(self, system: str, text: str, schema: dict, effort: str) -> dict:
-        claude = shutil.which("claude")
-        if not claude:
-            raise ai.ReviewUnavailable("Claude Code isn't installed")
-        with tempfile.TemporaryDirectory(prefix="physlib-frontier-review-") as folder:
-            (Path(folder) / "system.md").write_text(system)
-            command = [claude, "-p", "--system-prompt-file", str(Path(folder) / "system.md"),
-                       "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence",
-                       "--model", self.cfg["ai"]["model"], "--effort", effort,
-                       "--output-format", "json", "--json-schema", json.dumps(schema)]
-            # The change goes on standard input: it can be far longer than a command line allows.
-            result = subprocess.run(command, input=text, capture_output=True, text=True, cwd=folder,
-                                    env=claude_code._subscription_env(), timeout=1800)
         try:
-            answer = json.loads(result.stdout)
-        except ValueError:
-            limit = claude_code._usage_limit(result.stderr)
-            if limit:
-                raise limit from None
-            raise ai.ReviewUnavailable(f"Claude Code gave no answer: {result.stderr.strip()[-300:]}") from None
-        if answer.get("is_error") or not isinstance(answer.get("structured_output"), dict):
-            limit = claude_code._usage_limit(str(answer.get("result", "")))
-            if limit:
-                raise limit
-            raise ai.ReviewUnavailable(str(answer.get("result", "no answer"))[:300])
-        return answer["structured_output"]
+            return self.backend.ask_json(self.writer_cfg, self.cfg, system, text, schema, effort)
+        except AgentReviewUnavailable as error:
+            raise ai.ReviewUnavailable(str(error)) from None
 
     # ------------------------------------------------------------ the two checks
 
